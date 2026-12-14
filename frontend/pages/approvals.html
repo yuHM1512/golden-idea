@@ -1920,8 +1920,7 @@
           const isIeIdeaQueue = isSecondLevelRole(currentRole) && currentIeApprovalTab === "idea_review";
           const hasIeScore = item.ie_score !== null && item.ie_score !== undefined;
           const hasIeDecision = Boolean(item.ie_result_type);
-          const councilLocked = isCouncilScored(item);
-          const allowIeRowEdit = isIeIdeaQueue && hasIeDecision && !councilLocked;
+          const allowIeRowEdit = isIeIdeaQueue && hasIeDecision;
           const allowDeptRowEdit = canEditDeptScoreItem(item);
           const rowModalMode = allowIeRowEdit ? "edit" : (allowDeptRowEdit ? "dept_edit" : "view");
           const buttonModalMode = "view";
@@ -1971,7 +1970,7 @@
               ${
                 isIeIdeaQueue && hasIeDecision
                   ? `<div class="inline-flex items-center gap-2">
-                      <button class="px-4 py-2 rounded-xl ${councilLocked ? "bg-slate-100 text-slate-400 cursor-not-allowed" : "bg-primary text-white"} font-semibold" ${councilLocked ? 'disabled title="Hội đồng đã chốt điểm, không thể sửa duyệt cấp 2 của Ban cải tiến"' : `onclick="event.stopPropagation(); openReviewModal(${item.id}, 'edit')"`}>Sửa cấp 2</button>
+                      <button class="px-4 py-2 rounded-xl bg-primary text-white font-semibold" onclick="event.stopPropagation(); openReviewModal(${item.id}, 'edit')">Sửa cấp 2</button>
                       <button class="px-4 py-2 rounded-xl bg-surface-low text-text-main font-semibold" onclick="event.stopPropagation(); openReviewModal(${item.id}, 'view')">Xem</button>
                     </div>`
                   : allowDeptRowEdit
@@ -2125,7 +2124,7 @@
 
       function isIeEditMode(detail = activeDetail) {
         const reviews = Array.isArray(detail?.reviews) ? detail.reviews : [];
-        return isSecondLevelRole(currentRole) && currentIeModalMode === "edit" && Boolean(latestCouncilReview(reviews)) && !isCouncilScored(detail);
+        return isSecondLevelRole(currentRole) && currentIeModalMode === "edit" && Boolean(latestCouncilReview(reviews));
       }
 
       function isDeptEditMode(detail = activeDetail) {
@@ -3168,10 +3167,6 @@
           currentScoreStep = 1;
           currentIeModalMode = mode;
           activeDetail = await api.getApprovalDetail(ideaId, code);
-          if (mode === "edit" && isCouncilScored(activeDetail)) {
-            currentIeModalMode = "view";
-            showNotification("Hội đồng đã chốt điểm cho ý tưởng này, không thể sửa duyệt cấp 2 của Ban cải tiến", "error");
-          }
           if (mode === "dept_edit" && !isDeptEditMode(activeDetail)) {
             currentIeModalMode = "view";
             showNotification("Ban cải tiến đã phê duyệt cấp 2, không thể sửa điểm cấp 1", "error");

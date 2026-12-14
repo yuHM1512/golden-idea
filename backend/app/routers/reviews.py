@@ -1476,13 +1476,13 @@ async def update_ie_review(idea_id: int, payload: IeReviewEditRequest, db: Sessi
     if idea is None:
         raise HTTPException(status_code=404, detail="Idea không tồn tại")
 
-    if idea.council_final_score is not None:
-        raise HTTPException(status_code=400, detail="Hội đồng đã chốt điểm, không thể sửa lại duyệt cấp 2")
-
+    # Ban cải tiến / Số hoá / admin được sửa lại cấp 2 kể cả khi cấp 3 (BGĐ) hoặc Hội đồng đã duyệt.
     current_status = _normalize_status(idea.status)
     if current_status not in {
         IdeaStatus.REJECTED.value,
         IdeaStatus.LEADERSHIP_REVIEW.value,
+        IdeaStatus.APPROVED.value,
+        IdeaStatus.REWARDED.value,
     }:
         raise HTTPException(status_code=400, detail="Ý tưởng chưa ở trạng thái cho phép sửa lại duyệt cấp 2")
 
@@ -1533,7 +1533,17 @@ async def update_ie_review(idea_id: int, payload: IeReviewEditRequest, db: Sessi
     latest_review.council_result_type = ie_result_type
     latest_review.reviewed_at = now_utc()
 
-    next_status = IdeaStatus.REJECTED if ie_result_type == IE_RESULT_BCT_REJECTED else IdeaStatus.LEADERSHIP_REVIEW
+    already_decided_upstream = idea.council_final_score is not None or bool(idea.bod_register_approved)
+    if ie_result_type == IE_RESULT_BCT_REJECTED:
+        next_status = IdeaStatus.REJECTED
+    elif current_status in {IdeaStatus.APPROVED.value, IdeaStatus.REWARDED.value}:
+        # Giữ nguyên kết quả cấp 3 / Hội đồng, không đẩy ngược về "Chờ lãnh đạo duyệt".
+        next_status = IdeaStatus(current_status)
+    elif current_status == IdeaStatus.REJECTED.value and already_decided_upstream:
+        # Trước đó đã được cấp 3 / Hội đồng duyệt rồi mới bị sửa thành không duyệt: khôi phục lại.
+        next_status = IdeaStatus.APPROVED
+    else:
+        next_status = IdeaStatus.LEADERSHIP_REVIEW
     idea.status = next_status
     idea.reviewed_at = now_utc()
     idea.eligible_register_reward = ie_result_type in REGISTER_SLIP_ELIGIBLE_IE_TYPES
@@ -1543,6 +1553,8 @@ async def update_ie_review(idea_id: int, payload: IeReviewEditRequest, db: Sessi
         idea.rejection_reason = comment
         idea.approved_at = None
     else:
+        if next_status == IdeaStatus.APPROVED and idea.approved_at is None:
+            idea.approved_at = now_utc()
         idea.rejection_reason = None
         idea.rejected_at = None
 
